@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feedback Details – VoicePoint</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header class="workspace-header">
+        <h1 id="pageTitle">Feedback Details</h1>
+        <button class="btn btn-secondary btn-sm" onclick="history.back()">Back</button>
+      </header>
+      <main class="workspace-body">
+        <div id="banner"></div>
+        <div id="detailRoot"></div>
+      </main>
+    </div>
+  </div>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    (async () => {
+      const user = await window.vpUi.requireAuth(['USER', 'STAFF', 'ADMIN']);
+      if (!user) return;
+      window.vpUi.renderSidebar(user, user.role === 'USER' ? 'my-feedback.html' : 'manage-feedback.html');
+      const id = new URLSearchParams(window.location.search).get('id');
+      if (!id) { window.vpUi.showBanner('banner', 'Missing feedback ID.', 'error'); return; }
+      const isMgmt = user.role === 'STAFF' || user.role === 'ADMIN';
+      const endpoint = isMgmt ? '/staff/feedback/' + id : '/feedback/' + id;
+
+      async function load() {
+        const d = await window.vpApi.get(endpoint);
+        const root = document.getElementById('detailRoot');
+        root.replaceChildren();
+        document.getElementById('pageTitle').textContent = d.title;
+
+        root.appendChild(window.vpUi.el('div', { className: 'card', style: 'margin-bottom:20px;' }, [
+          window.vpUi.el('div', { className: 'field-hint', textContent:
+            window.vpUi.humanEnum(d.submissionMode) + ' · ' + window.vpUi.humanEnum(d.visibility) +
+            ' · ' + d.departmentName + ' · ' + d.categoryName + ' · Submitted by: ' + d.submitterDisplay
+          }),
+          window.vpUi.el('p', { style: 'margin-top:12px;color:var(--text);white-space:pre-wrap;', textContent: d.description }),
+          window.vpUi.el('div', { className: 'field-hint', style: 'margin-top:12px;', textContent:
+            'Status: ' + window.vpUi.humanEnum(d.status) + ' · Priority: ' + window.vpUi.humanEnum(d.priority) +
+            (d.assignedStaffName ? ' · Assigned to: ' + d.assignedStaffName : '')
+          }),
+        ]));
+
+        if (isMgmt) {
+          const statusSel = window.vpUi.el('select', { id: 'nextStatus' },
+            ['SUBMITTED','UNDER_REVIEW','IN_PROGRESS','WAITING_FOR_RESPONSE','RESOLVED','REJECTED','REOPENED'].map((s) =>
+              window.vpUi.el('option', { value: s, textContent: window.vpUi.humanEnum(s), selected: s === d.status ? 'selected' : null })
+            )
+          );
+          const notesEl = window.vpUi.el('textarea', { id: 'resNotes', placeholder: 'Resolution or status notes' });
+          const updateBtn = window.vpUi.el('button', {
+            className: 'btn btn-primary btn-sm',
+            textContent: 'Update Status',
+            onClick: async () => {
+              await window.vpApi.put('/staff/feedback/' + id + '/status', { status: statusSel.value, resolutionNotes: notesEl.value });
+              window.vpUi.showBanner('banner', 'Status updated.', 'success');
+              load();
+            }
+          });
+          root.appendChild(window.vpUi.el('div', { className: 'card', style: 'margin-bottom:20px;' }, [
+            window.vpUi.el('h3', { textContent: 'Management Action' }),
+            window.vpUi.el('div', { className: 'form-group' }, [statusSel]),
+            window.vpUi.el('div', { className: 'form-group' }, [notesEl]),
+            updateBtn,
+          ]));
+
+          const respEl = window.vpUi.el('textarea', { id: 'respMsg', placeholder: 'Write a response to the submitter...' });
+          root.appendChild(window.vpUi.el('div', { className: 'card', style: 'margin-bottom:20px;' }, [
+            window.vpUi.el('h3', { textContent: 'Add Response' }),
+            window.vpUi.el('div', { className: 'form-group' }, [respEl]),
+            window.vpUi.el('button', {
+              className: 'btn btn-navy btn-sm',
+              textContent: 'Send Response',
+              onClick: async () => {
+                await window.vpApi.post('/staff/feedback/' + id + '/responses', { message: respEl.value, internalNote: false });
+                load();
+              }
+            }),
+          ]));
+        } else if (d.status === 'RESOLVED' || d.status === 'REJECTED') {
+          root.appendChild(window.vpUi.el('div', { className: 'card', style: 'margin-bottom:20px;' }, [
+            window.vpUi.el('button', {
+              className: 'btn btn-secondary btn-sm',
+              textContent: 'Reopen Feedback',
+              onClick: async () => {
+                await window.vpApi.put('/feedback/' + id, { reopen: true, reopenReason: 'Issue requires additional review.' });
+                load();
+              }
+            })
+          ]));
+        }
+
+        const respCard = window.vpUi.el('div', { className: 'card', style: 'margin-bottom:20px;' }, [window.vpUi.el('h3', { textContent: 'Responses (' + d.responses.length + ')' })]);
+        if (!d.responses.length) respCard.appendChild(window.vpUi.el('p', { className: 'field-hint', textContent: 'No responses yet.' }));
+        d.responses.forEach((r) => {
+          respCard.appendChild(window.vpUi.el('div', { style: 'padding:12px 0;border-top:1px solid var(--border);' }, [
+            window.vpUi.el('div', { className: 'field-hint', textContent: r.responderName + ' · ' + window.vpUi.humanEnum(r.responderRole) + ' · ' + window.vpUi.formatDate(r.createdAt) }),
+            window.vpUi.el('div', { style: 'margin-top:4px;', textContent: r.message }),
+          ]));
+        });
+        root.appendChild(respCard);
+
+        const histCard = window.vpUi.el('div', { className: 'card' }, [window.vpUi.el('h3', { textContent: 'Audit History' })]);
+        d.history.forEach((h) => {
+          histCard.appendChild(window.vpUi.el('div', { className: 'field-hint', style: 'padding:6px 0;border-top:1px solid var(--border);',
+            textContent: window.vpUi.formatDate(h.createdAt) + ' · ' + h.actorName + ' · ' + window.vpUi.humanEnum(h.action) + (h.newValue ? ' → ' + h.newValue : '')
+          }));
+        });
+        root.appendChild(histCard);
+      }
+      try { await load(); } catch (err) { window.vpUi.showBanner('banner', err.message, 'error'); }
+    })();
+  </script>
+</body>
+</html>

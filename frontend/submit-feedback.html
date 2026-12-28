@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Submit Feedback – VoicePoint</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header class="workspace-header">
+        <h1>Submit Feedback</h1>
+        <a href="index.html" class="btn btn-secondary btn-sm">Back to Portal</a>
+      </header>
+      <main class="workspace-body">
+        <div id="banner"></div>
+        <div id="receiptBox"></div>
+        <div class="card">
+          <form id="feedbackForm">
+            <div class="form-grid">
+              <div class="form-group full">
+                <label for="title">Feedback Title</label>
+                <input id="title" required minlength="3" maxlength="200" placeholder="Clear summary of your feedback" />
+              </div>
+              <div class="form-group">
+                <label for="submissionMode">Submission Mode</label>
+                <select id="submissionMode">
+                  <option value="IDENTIFIED">Identified Feedback</option>
+                  <option value="ANONYMOUS">Anonymous Feedback</option>
+                  <option value="CONFIDENTIAL">Confidential Report (Admin Only)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="visibility">Visibility Setting</label>
+                <select id="visibility">
+                  <option value="DEPARTMENT_ONLY">Department Only</option>
+                  <option value="SPECIFIC_STAFF_ONLY">Specific Staff Only</option>
+                  <option value="ADMIN_ONLY">Admin Only</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="feedbackTypeId">Feedback Type</label>
+                <select id="feedbackTypeId" required></select>
+              </div>
+              <div class="form-group">
+                <label for="categoryId">Category</label>
+                <select id="categoryId" required></select>
+              </div>
+              <div class="form-group">
+                <label for="departmentId">Department</label>
+                <select id="departmentId" required></select>
+              </div>
+              <div class="form-group">
+                <label for="targetStaffUserId">Specific Staff Member (optional)</label>
+                <select id="targetStaffUserId"><option value="">No specific recipient</option></select>
+              </div>
+              <div class="form-group">
+                <label for="priority">Priority</label>
+                <select id="priority">
+                  <option value="LOW">Low</option>
+                  <option value="MEDIUM" selected>Medium</option>
+                  <option value="HIGH">High</option>
+                  <option value="URGENT">Urgent</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="rating">Rating (optional, 1–5)</label>
+                <select id="rating">
+                  <option value="">No rating</option>
+                  <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+                </select>
+              </div>
+              <div class="form-group full">
+                <label for="description">Description</label>
+                <textarea id="description" required minlength="10" maxlength="5000" placeholder="Provide clear context, dates, or suggestions."></textarea>
+              </div>
+            </div>
+            <p id="privacyNote" class="field-hint" style="margin-bottom:16px;"></p>
+            <button type="submit" class="btn btn-primary">Submit Feedback</button>
+          </form>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    (async () => {
+      let currentUser = null;
+      try { currentUser = await window.vpApi.get('/auth/me'); } catch (_) {}
+      const params = new URLSearchParams(window.location.search);
+      const modeSel = document.getElementById('submissionMode');
+      if (currentUser) {
+        window.vpUi.renderSidebar(currentUser, 'submit-feedback.html');
+      } else {
+        document.getElementById('sidebar').replaceChildren(
+          window.vpUi.el('a', { href: 'index.html', className: 'brand', textContent: 'VoicePoint' }),
+          window.vpUi.el('p', { style: 'padding:12px;color:rgba(255,255,255,.72);font-size:.85rem;', textContent: 'Anonymous submission mode is available without signing in.' }),
+          window.vpUi.el('a', { href: 'login.html', className: 'btn btn-primary btn-sm', textContent: 'Sign In' })
+        );
+        modeSel.value = 'ANONYMOUS';
+      }
+      if (params.get('mode') === 'ANONYMOUS') modeSel.value = 'ANONYMOUS';
+
+      const [types, cats, depts, staff] = await Promise.all([
+        window.vpApi.get('/catalog/feedback-types'),
+        window.vpApi.get('/catalog/categories'),
+        window.vpApi.get('/catalog/departments'),
+        window.vpApi.get('/catalog/staff'),
+      ]);
+      const fill = (id, list, valKey, labelKey) => {
+        const s = document.getElementById(id);
+        list.forEach((item) => s.appendChild(window.vpUi.el('option', { value: item[valKey], textContent: item[labelKey] })));
+      };
+      fill('feedbackTypeId', types, 'id', 'name');
+      fill('categoryId', cats, 'id', 'name');
+      fill('departmentId', depts, 'id', 'name');
+      staff.forEach((st) => {
+        document.getElementById('targetStaffUserId').appendChild(
+          window.vpUi.el('option', { value: st.userId, textContent: st.fullName + ' (' + st.departmentName + ')' })
+        );
+      });
+
+      function syncPrivacyNote() {
+        const mode = modeSel.value;
+        const vis = document.getElementById('visibility');
+        const note = document.getElementById('privacyNote');
+        if (mode === 'ANONYMOUS') {
+          note.textContent = 'Anonymous submissions detach your account identity and issue a one-time tracking secret stored only as a BCrypt hash. Save the receipt credentials securely.';
+        } else if (mode === 'CONFIDENTIAL') {
+          vis.value = 'ADMIN_ONLY';
+          note.textContent = 'Confidential reports are visible strictly to Admin accounts. Staff members cannot view them.';
+        } else {
+          note.textContent = 'Identified submissions link to your account so authorized staff can respond directly.';
+        }
+      }
+      modeSel.addEventListener('change', syncPrivacyNote);
+      syncPrivacyNote();
+
+      document.getElementById('feedbackForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        window.vpUi.showBanner('banner', '', 'info');
+        const payload = {
+          title: document.getElementById('title').value.trim(),
+          description: document.getElementById('description').value.trim(),
+          feedbackTypeId: Number(document.getElementById('feedbackTypeId').value),
+          categoryId: Number(document.getElementById('categoryId').value),
+          departmentId: Number(document.getElementById('departmentId').value),
+          targetStaffUserId: document.getElementById('targetStaffUserId').value ? Number(document.getElementById('targetStaffUserId').value) : null,
+          visibility: document.getElementById('visibility').value,
+          priority: document.getElementById('priority').value,
+          rating: document.getElementById('rating').value ? Number(document.getElementById('rating').value) : null,
+        };
+        try {
+          if (modeSel.value === 'ANONYMOUS' || !currentUser) {
+            const receipt = await window.vpApi.post('/feedback/anonymous', payload);
+            const rb = document.getElementById('receiptBox');
+            rb.replaceChildren(window.vpUi.el('div', { className: 'alert alert-success' }, [
+              window.vpUi.el('div', { style: 'font-weight:700;', textContent: 'Anonymous Feedback Submitted' }),
+              window.vpUi.el('div', { className: 'mono', textContent: 'Tracking Code: ' + receipt.trackingCode }),
+              window.vpUi.el('div', { className: 'mono', textContent: 'Tracking Secret (save now): ' + receipt.trackingSecret }),
+              window.vpUi.el('div', { textContent: receipt.notice }),
+            ]));
+            e.target.reset();
+          } else {
+            payload.submissionMode = modeSel.value;
+            const detail = await window.vpApi.post('/feedback', payload);
+            window.location.href = 'feedback-details.html?id=' + detail.id;
+          }
+        } catch (err) {
+          window.vpUi.showBanner('banner', err.message, 'error');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

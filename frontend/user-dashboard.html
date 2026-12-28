@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Dashboard – VoicePoint</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header class="workspace-header">
+        <h1 id="welcomeHeading">Student Dashboard</h1>
+        <a href="submit-feedback.html" class="btn btn-primary btn-sm">General Feedback</a>
+      </header>
+      <main class="workspace-body">
+        <div id="banner"></div>
+        <div class="grid-4" style="margin-bottom:24px;">
+          <div class="stat-card"><div class="stat-label">Total Forms</div><div id="statTotal" class="stat-value">0</div></div>
+          <div class="stat-card warning"><div class="stat-label">Pending (Open)</div><div id="statPending" class="stat-value">0</div></div>
+          <div class="stat-card success"><div class="stat-label">Submitted</div><div id="statSubmitted" class="stat-value">0</div></div>
+          <div class="stat-card danger"><div class="stat-label">Closed (Expired)</div><div id="statExpired" class="stat-value">0</div></div>
+        </div>
+
+        <div class="card" style="margin-bottom:24px;padding:20px 24px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
+            <div>
+              <h3 style="margin:0;">My Assigned Feedback Forms</h3>
+              <p style="margin:4px 0 0;font-size:0.85rem;">Check which feedback forms you have submitted, which are pending before due date, and which are closed.</p>
+            </div>
+            <div class="filter-pills" id="filterPills" style="margin-bottom:0;">
+              <button class="pill-btn active" data-filter="ALL">All</button>
+              <button class="pill-btn" data-filter="PENDING">Pending</button>
+              <button class="pill-btn" data-filter="SUBMITTED">Submitted</button>
+              <button class="pill-btn" data-filter="EXPIRED">Closed</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Feedback Form</th>
+                  <th>Teacher / Dept</th>
+                  <th>Due Date &amp; Time</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="campaignRows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" style="padding:20px 24px;">
+          <h3 style="margin:0 0 12px;">My Submitted Feedback History</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Title</th><th>Category</th><th>Department</th><th>Status</th><th>Updated</th><th>Action</th></tr>
+              </thead>
+              <tbody id="recentRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div id="fillModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3 id="modalTitle">Submit Feedback</h3>
+      <p id="modalDesc"></p>
+      <div id="modalBanner"></div>
+      <form id="submitCampaignForm">
+        <div class="form-group">
+          <label for="rating">Rating (1 = Poor, 5 = Excellent)</label>
+          <select id="rating" required>
+            <option value="5">5 – Excellent</option>
+            <option value="4" selected>4 – Good</option>
+            <option value="3">3 – Average</option>
+            <option value="2">2 – Needs Improvement</option>
+            <option value="1">1 – Poor</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="feedbackText">Your Feedback</label>
+          <textarea id="feedbackText" minlength="10" required placeholder="Share your honest feedback (at least 10 characters)..."></textarea>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button type="button" class="btn btn-secondary" id="closeFillModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Submit Feedback</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    (async () => {
+      const user = await window.vpUi.requireAuth(['USER', 'STAFF', 'ADMIN']);
+      if (!user) return;
+      window.vpUi.renderSidebar(user, 'user-dashboard.html');
+      document.getElementById('welcomeHeading').textContent = 'Welcome, ' + user.fullName;
+
+      let allCampaigns = [];
+      let activeFilter = 'ALL';
+      let selectedCampaign = null;
+      const fillModal = document.getElementById('fillModal');
+      document.getElementById('closeFillModal').addEventListener('click', () => fillModal.classList.remove('open'));
+
+      document.querySelectorAll('#filterPills .pill-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#filterPills .pill-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          activeFilter = btn.dataset.filter;
+          renderCampaigns();
+        });
+      });
+
+      function renderCampaigns() {
+        const tbody = document.getElementById('campaignRows');
+        tbody.replaceChildren();
+        const filtered = activeFilter === 'ALL'
+          ? allCampaigns
+          : allCampaigns.filter((c) => c.status === activeFilter);
+
+        if (!filtered.length) {
+          tbody.appendChild(window.vpUi.el('tr', {}, [
+            window.vpUi.el('td', { colspan: '5', textContent: 'No feedback forms in this view.' })
+          ]));
+          return;
+        }
+
+        filtered.forEach((c) => {
+          let actionNode;
+          if (c.status === 'PENDING') {
+            actionNode = window.vpUi.el('button', {
+              className: 'btn btn-primary btn-sm',
+              textContent: 'Fill Feedback',
+              onClick: () => {
+                selectedCampaign = c;
+                document.getElementById('modalTitle').textContent = c.title;
+                document.getElementById('modalDesc').textContent =
+                  (c.description || 'Please share your feedback before the deadline.') +
+                  ' (Due: ' + window.vpUi.formatDateTime(c.dueAt) + ')';
+                document.getElementById('feedbackText').value = '';
+                window.vpUi.showBanner('modalBanner', '', 'info');
+                fillModal.classList.add('open');
+              }
+            });
+          } else if (c.status === 'SUBMITTED') {
+            actionNode = window.vpUi.el('a', {
+              href: 'feedback-details.html?id=' + c.feedbackId,
+              className: 'btn btn-secondary btn-sm',
+              textContent: 'View Submitted'
+            });
+          } else {
+            actionNode = window.vpUi.el('button', {
+              className: 'btn btn-secondary btn-sm',
+              disabled: 'disabled',
+              textContent: 'Closed (Due Passed)'
+            });
+          }
+
+          const badgeLabel = c.status === 'SUBMITTED' ? 'Submitted' : (c.status === 'PENDING' ? 'Pending' : 'Closed / Expired');
+          tbody.appendChild(window.vpUi.el('tr', {}, [
+            window.vpUi.el('td', {}, [
+              window.vpUi.el('div', { style: 'font-weight:600;color:var(--navy);', textContent: c.title }),
+              c.description ? window.vpUi.el('div', { className: 'field-hint', textContent: c.description }) : null,
+            ]),
+            window.vpUi.el('td', {}, [
+              window.vpUi.el('div', { textContent: c.createdByName }),
+              window.vpUi.el('div', { className: 'field-hint', textContent: c.departmentName }),
+            ]),
+            window.vpUi.el('td', { textContent: window.vpUi.formatDateTime(c.dueAt) }),
+            window.vpUi.el('td', {}, [
+              window.vpUi.el('span', { className: 'badge badge-' + c.status, textContent: badgeLabel })
+            ]),
+            window.vpUi.el('td', {}, [actionNode]),
+          ]));
+        });
+      }
+
+      async function loadData() {
+        const [campaigns, page] = await Promise.all([
+          window.vpApi.get('/campaigns/my'),
+          window.vpApi.get('/feedback/my?page=0&size=8'),
+        ]);
+        allCampaigns = campaigns;
+        document.getElementById('statTotal').textContent = String(campaigns.length);
+        document.getElementById('statPending').textContent = String(campaigns.filter((c) => c.status === 'PENDING').length);
+        document.getElementById('statSubmitted').textContent = String(campaigns.filter((c) => c.status === 'SUBMITTED').length);
+        document.getElementById('statExpired').textContent = String(campaigns.filter((c) => c.status === 'EXPIRED').length);
+        renderCampaigns();
+
+        const tbody = document.getElementById('recentRows');
+        tbody.replaceChildren();
+        if (!page.content.length) {
+          tbody.appendChild(window.vpUi.el('tr', {}, [
+            window.vpUi.el('td', { colspan: '6', textContent: 'No feedback submitted yet.' })
+          ]));
+        } else {
+          page.content.forEach((f) => {
+            tbody.appendChild(window.vpUi.el('tr', {}, [
+              window.vpUi.el('td', { textContent: f.title }),
+              window.vpUi.el('td', { textContent: f.categoryName }),
+              window.vpUi.el('td', { textContent: f.departmentName }),
+              window.vpUi.el('td', {}, [window.vpUi.el('span', { className: 'status-text status-' + f.status, textContent: window.vpUi.humanEnum(f.status) })]),
+              window.vpUi.el('td', { textContent: window.vpUi.formatDate(f.updatedAt) }),
+              window.vpUi.el('td', {}, [window.vpUi.el('a', { href: 'feedback-details.html?id=' + f.id, textContent: 'View' })]),
+            ]));
+          });
+        }
+      }
+
+      document.getElementById('submitCampaignForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!selectedCampaign) return;
+        try {
+          await window.vpApi.post('/campaigns/' + selectedCampaign.campaignId + '/submit', {
+            rating: Number(document.getElementById('rating').value),
+            description: document.getElementById('feedbackText').value.trim(),
+          });
+          fillModal.classList.remove('open');
+          window.vpUi.showBanner('banner', 'Feedback submitted successfully!', 'success');
+          await loadData();
+        } catch (err) {
+          window.vpUi.showBanner('modalBanner', err.message, 'error');
+        }
+      });
+
+      try {
+        await loadData();
+      } catch (err) {
+        window.vpUi.showBanner('banner', err.message, 'error');
+      }
+    })();
+  </script>
+</body>
+</html>

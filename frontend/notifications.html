@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notifications – VoicePoint</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header class="workspace-header">
+        <h1>Notifications</h1>
+        <button id="markAllBtn" class="btn btn-secondary btn-sm">Mark All Read</button>
+      </header>
+      <main class="workspace-body">
+        <div id="banner"></div>
+        <div id="notifList" class="card"></div>
+      </main>
+    </div>
+  </div>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    (async () => {
+      const user = await window.vpUi.requireAuth(['USER', 'STAFF', 'ADMIN']);
+      if (!user) return;
+      window.vpUi.renderSidebar(user, 'notifications.html');
+      async function load() {
+        const data = await window.vpApi.get('/notifications');
+        const root = document.getElementById('notifList');
+        root.replaceChildren();
+        if (!data.items.length) {
+          root.appendChild(window.vpUi.el('p', { className: 'field-hint', textContent: 'No notifications yet.' }));
+          return;
+        }
+        data.items.forEach((n) => {
+          root.appendChild(window.vpUi.el('div', { style: 'display:flex;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--border);' }, [
+            window.vpUi.el('div', {}, [
+              window.vpUi.el('div', { style: 'font-weight:' + (n.read ? '500' : '700') + ';', textContent: n.title }),
+              window.vpUi.el('div', { className: 'field-hint', textContent: n.message + ' · ' + window.vpUi.formatDate(n.createdAt) }),
+            ]),
+            n.read ? null : window.vpUi.el('button', {
+              className: 'btn btn-secondary btn-sm',
+              textContent: 'Mark Read',
+              onClick: async () => { await window.vpApi.put('/notifications/' + n.id + '/read'); load(); }
+            }),
+          ]));
+        });
+      }
+      document.getElementById('markAllBtn').addEventListener('click', async () => {
+        await window.vpApi.put('/notifications/read-all');
+        load();
+      });
+      await load();
+    })();
+  </script>
+</body>
+</html>

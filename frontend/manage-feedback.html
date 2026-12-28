@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manage Feedback – VoicePoint</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header class="workspace-header"><h1>Feedback Management Queue</h1></header>
+      <main class="workspace-body">
+        <div id="banner"></div>
+        <div class="filters-bar">
+          <input id="qSearch" placeholder="Search title or text..." />
+          <select id="qStatus">
+            <option value="">All Statuses</option>
+            <option value="SUBMITTED">Submitted</option><option value="UNDER_REVIEW">Under Review</option>
+            <option value="IN_PROGRESS">In Progress</option><option value="WAITING_FOR_RESPONSE">Waiting for Response</option>
+            <option value="RESOLVED">Resolved</option><option value="REJECTED">Rejected</option><option value="REOPENED">Reopened</option>
+          </select>
+          <select id="qPriority">
+            <option value="">All Priorities</option>
+            <option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="URGENT">Urgent</option>
+          </select>
+          <button id="applyFilters" class="btn btn-primary btn-sm">Apply Filters</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Title</th><th>Submitter</th><th>Department</th><th>Mode</th><th>Priority</th><th>Status</th><th>Assigned</th><th>Actions</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    (async () => {
+      const user = await window.vpUi.requireAuth(['STAFF', 'ADMIN']);
+      if (!user) return;
+      window.vpUi.renderSidebar(user, 'manage-feedback.html');
+      const staffOptions = user.role === 'ADMIN' ? await window.vpApi.get('/admin/staff') : [];
+
+      async function load() {
+        const params = new URLSearchParams({ page: '0', size: '50' });
+        const s = document.getElementById('qSearch').value.trim();
+        const st = document.getElementById('qStatus').value;
+        const p = document.getElementById('qPriority').value;
+        if (s) params.set('search', s);
+        if (st) params.set('status', st);
+        if (p) params.set('priority', p);
+        const path = (user.role === 'ADMIN' ? '/admin/feedback?' : '/staff/feedback?') + params.toString();
+        const data = await window.vpApi.get(path);
+        const tbody = document.getElementById('rows');
+        tbody.replaceChildren();
+        if (!data.content.length) {
+          tbody.appendChild(window.vpUi.el('tr', {}, [window.vpUi.el('td', { colspan: '8', textContent: 'No matching feedback found.' })]));
+          return;
+        }
+        data.content.forEach((f) => {
+          const actions = [window.vpUi.el('a', { href: 'feedback-details.html?id=' + f.id, textContent: 'Open' })];
+          if (user.role === 'ADMIN' && f.submissionMode !== 'CONFIDENTIAL' && staffOptions.length) {
+            const sel = window.vpUi.el('select', { style: 'margin-left:8px;width:auto;padding:4px 8px;font-size:0.78rem;' }, [
+              window.vpUi.el('option', { value: '', textContent: 'Assign...' }),
+              ...staffOptions.filter((o) => o.active).map((o) => window.vpUi.el('option', { value: o.userId, textContent: o.fullName })),
+            ]);
+            sel.addEventListener('change', async () => {
+              if (!sel.value) return;
+              try {
+                await window.vpApi.post('/admin/feedback/' + f.id + '/assign', { staffUserId: Number(sel.value) });
+                window.vpUi.showBanner('banner', 'Assigned successfully.', 'success');
+                load();
+              } catch (err) { window.vpUi.showBanner('banner', err.message, 'error'); }
+            });
+            actions.push(sel);
+          }
+          tbody.appendChild(window.vpUi.el('tr', {}, [
+            window.vpUi.el('td', { textContent: f.title }),
+            window.vpUi.el('td', { textContent: f.submitterDisplay }),
+            window.vpUi.el('td', { textContent: f.departmentName }),
+            window.vpUi.el('td', { textContent: window.vpUi.humanEnum(f.submissionMode) }),
+            window.vpUi.el('td', {}, [window.vpUi.el('span', { className: 'status-text status-' + f.priority, textContent: window.vpUi.humanEnum(f.priority) })]),
+            window.vpUi.el('td', {}, [window.vpUi.el('span', { className: 'status-text status-' + f.status, textContent: window.vpUi.humanEnum(f.status) })]),
+            window.vpUi.el('td', { textContent: f.assignedStaffName || 'Unassigned' }),
+            window.vpUi.el('td', {}, actions),
+          ]));
+        });
+      }
+      document.getElementById('applyFilters').addEventListener('click', load);
+      await load();
+    })();
+  </script>
+</body>
+</html>

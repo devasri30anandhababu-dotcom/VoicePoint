@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Feedback – VoicePoint</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header class="workspace-header">
+        <h1>My Feedback</h1>
+        <a href="submit-feedback.html" class="btn btn-primary btn-sm">Submit Feedback</a>
+      </header>
+      <main class="workspace-body">
+        <div id="banner"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Title</th><th>Type</th><th>Category</th><th>Department</th><th>Mode</th><th>Priority</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    (async () => {
+      const user = await window.vpUi.requireAuth(['USER', 'STAFF', 'ADMIN']);
+      if (!user) return;
+      window.vpUi.renderSidebar(user, 'my-feedback.html');
+      try {
+        const page = await window.vpApi.get('/feedback/my?page=0&size=50');
+        const tbody = document.getElementById('rows');
+        if (!page.content.length) {
+          tbody.appendChild(window.vpUi.el('tr', {}, [window.vpUi.el('td', { colspan: '8', textContent: 'You have not submitted any identified or confidential feedback yet.' })]));
+        } else {
+          page.content.forEach((f) => {
+            tbody.appendChild(window.vpUi.el('tr', {}, [
+              window.vpUi.el('td', { textContent: f.title }),
+              window.vpUi.el('td', { textContent: f.feedbackTypeName }),
+              window.vpUi.el('td', { textContent: f.categoryName }),
+              window.vpUi.el('td', { textContent: f.departmentName }),
+              window.vpUi.el('td', { textContent: window.vpUi.humanEnum(f.submissionMode) }),
+              window.vpUi.el('td', { textContent: window.vpUi.humanEnum(f.priority) }),
+              window.vpUi.el('td', {}, [window.vpUi.el('span', { className: 'status-text status-' + f.status, textContent: window.vpUi.humanEnum(f.status) })]),
+              window.vpUi.el('td', {}, [window.vpUi.el('a', { href: 'feedback-details.html?id=' + f.id, textContent: 'Open' })]),
+            ]));
+          });
+        }
+      } catch (err) { window.vpUi.showBanner('banner', err.message, 'error'); }
+    })();
+  </script>
+</body>
+</html>

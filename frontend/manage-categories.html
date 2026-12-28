@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manage Categories – VoicePoint</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header class="workspace-header"><h1>Feedback Categories</h1></header>
+      <main class="workspace-body">
+        <div id="banner"></div>
+        <div class="card" style="margin-bottom:24px;">
+          <h3>Add Category</h3>
+          <form id="catForm" class="form-grid">
+            <div class="form-group"><label for="name">Name</label><input id="name" required /></div>
+            <div class="form-group"><label for="description">Description</label><input id="description" /></div>
+            <div class="form-group full"><button type="submit" class="btn btn-primary">Add Category</button></div>
+          </form>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Name</th><th>Description</th><th>Status</th><th>Action</th></tr></thead><tbody id="rows"></tbody></table></div>
+      </main>
+    </div>
+  </div>
+  <script src="js/config.js"></script><script src="js/api.js"></script><script src="js/ui.js"></script>
+  <script>
+    (async () => {
+      const user = await window.vpUi.requireAuth(['ADMIN']);
+      if (!user) return;
+      window.vpUi.renderSidebar(user, 'manage-categories.html');
+      async function load() {
+        const list = await window.vpApi.get('/admin/categories');
+        const tbody = document.getElementById('rows');
+        tbody.replaceChildren();
+        list.forEach((c) => tbody.appendChild(window.vpUi.el('tr', {}, [
+          window.vpUi.el('td', { textContent: c.name }),
+          window.vpUi.el('td', { textContent: c.description || '—' }),
+          window.vpUi.el('td', { textContent: c.active ? 'Active' : 'Inactive' }),
+          window.vpUi.el('td', {}, [c.active ? window.vpUi.el('button', { className: 'btn btn-danger btn-sm', textContent: 'Deactivate', onClick: async () => { await window.vpApi.del('/admin/categories/' + c.id); load(); } }) : null]),
+        ])));
+      }
+      document.getElementById('catForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await window.vpApi.post('/admin/categories', { name: name.value.trim(), description: description.value.trim() });
+          e.target.reset();
+          load();
+        } catch (err) { window.vpUi.showBanner('banner', err.message, 'error'); }
+      });
+      await load();
+    })();
+  </script>
+</body>
+</html>
