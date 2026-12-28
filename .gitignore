@@ -1,0 +1,24 @@
+# Environment & secrets
+.env
+*.local.properties
+application-local.properties
+
+# Java / Maven
+target/
+*.jar
+*.war
+*.class
+.mvn/timing.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS
+.DS_Store
+Thumbs.db
+*.log
