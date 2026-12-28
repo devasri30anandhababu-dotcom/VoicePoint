@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manage Students – VoicePoint</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header class="workspace-header">
+        <h1>Manage Students</h1>
+        <span class="field-hint">Teachers (Staff) add &amp; manage their student accounts here</span>
+      </header>
+      <main class="workspace-body">
+        <div id="banner"></div>
+        <div class="card" style="margin-bottom:24px;">
+          <h3>Add New Student Account</h3>
+          <p style="margin-bottom:16px;">Students added here can sign in to view pending &amp; submitted feedback forms.</p>
+          <form id="studentForm" class="form-grid">
+            <div class="form-group"><label for="fullName">Full Name</label><input id="fullName" required minlength="2" /></div>
+            <div class="form-group"><label for="email">Email Address</label><input id="email" type="email" required /></div>
+            <div class="form-group"><label for="password">Initial Password</label><input id="password" type="password" minlength="8" placeholder="Min 8 characters" required /></div>
+            <div class="form-group"><label for="rollNumber">Roll Number (optional)</label><input id="rollNumber" placeholder="STU-2026-01" /></div>
+            <div class="form-group"><label for="departmentId">Department / Class</label><select id="departmentId" required></select></div>
+            <div class="form-group"><label for="phone">Phone (optional)</label><input id="phone" /></div>
+            <div class="form-group full"><button type="submit" class="btn btn-primary">Add Student</button></div>
+          </form>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Student Name</th>
+                <th>Email</th>
+                <th>Roll No</th>
+                <th>Department</th>
+                <th>Added By</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    (async () => {
+      const user = await window.vpUi.requireAuth(['STAFF', 'ADMIN']);
+      if (!user) return;
+      window.vpUi.renderSidebar(user, 'manage-students.html');
+
+      const depts = await window.vpApi.get('/catalog/departments');
+      const deptSel = document.getElementById('departmentId');
+      depts.forEach((d) => {
+        const opt = window.vpUi.el('option', { value: d.id, textContent: d.name });
+        if (user.departmentId && Number(user.departmentId) === Number(d.id)) opt.selected = true;
+        deptSel.appendChild(opt);
+      });
+
+      async function load() {
+        const list = await window.vpApi.get('/staff/students');
+        const tbody = document.getElementById('rows');
+        tbody.replaceChildren();
+        if (!list.length) {
+          tbody.appendChild(window.vpUi.el('tr', {}, [
+            window.vpUi.el('td', { colspan: '7', textContent: 'No students added yet. Use the form above to add a student.' })
+          ]));
+          return;
+        }
+        list.forEach((s) => {
+          tbody.appendChild(window.vpUi.el('tr', {}, [
+            window.vpUi.el('td', { textContent: s.fullName }),
+            window.vpUi.el('td', { textContent: s.email }),
+            window.vpUi.el('td', { className: 'mono', textContent: s.rollNumber || '—' }),
+            window.vpUi.el('td', { textContent: s.departmentName }),
+            window.vpUi.el('td', { textContent: s.addedByName }),
+            window.vpUi.el('td', {}, [
+              window.vpUi.el('span', {
+                className: 'badge ' + (s.active ? 'badge-SUBMITTED' : 'badge-EXPIRED'),
+                textContent: s.active ? 'Active' : 'Inactive'
+              })
+            ]),
+            window.vpUi.el('td', {}, [
+              window.vpUi.el('button', {
+                className: s.active ? 'btn btn-danger btn-sm' : 'btn btn-secondary btn-sm',
+                textContent: s.active ? 'Deactivate' : 'Activate',
+                onClick: async () => {
+                  try {
+                    await window.vpApi.put('/staff/students/' + s.id + '/status', { active: !s.active });
+                    load();
+                  } catch (err) { window.vpUi.showBanner('banner', err.message, 'error'); }
+                }
+              })
+            ]),
+          ]));
+        });
+      }
+
+      document.getElementById('studentForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await window.vpApi.post('/staff/students', {
+            fullName: document.getElementById('fullName').value.trim(),
+            email: document.getElementById('email').value.trim(),
+            password: document.getElementById('password').value,
+            rollNumber: document.getElementById('rollNumber').value.trim() || null,
+            phone: document.getElementById('phone').value.trim() || null,
+            departmentId: Number(deptSel.value),
+          });
+          e.target.reset();
+          window.vpUi.showBanner('banner', 'Student account added successfully!', 'success');
+          load();
+        } catch (err) {
+          window.vpUi.showBanner('banner', err.message, 'error');
+        }
+      });
+
+      await load();
+    })();
+  </script>
+</body>
+</html>

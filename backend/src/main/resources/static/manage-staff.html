@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manage Staff – VoicePoint</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header class="workspace-header"><h1>Staff Management</h1></header>
+      <main class="workspace-body">
+        <div id="banner"></div>
+        <div class="card" style="margin-bottom:24px;">
+          <h3>Add Staff Account</h3>
+          <form id="staffForm" class="form-grid">
+            <div class="form-group"><label for="fullName">Full Name</label><input id="fullName" required /></div>
+            <div class="form-group"><label for="email">Email</label><input id="email" type="email" required /></div>
+            <div class="form-group"><label for="password">Initial Password</label><input id="password" type="password" minlength="8" required /></div>
+            <div class="form-group"><label for="employeeCode">Employee Code</label><input id="employeeCode" placeholder="EMP-101" required /></div>
+            <div class="form-group"><label for="departmentId">Department</label><select id="departmentId" required></select></div>
+            <div class="form-group"><label for="jobTitle">Job Title</label><input id="jobTitle" required /></div>
+            <div class="form-group full"><button type="submit" class="btn btn-primary">Create Staff Account</button></div>
+          </form>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Email</th><th>Department</th><th>Code</th><th>Job Title</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    (async () => {
+      const user = await window.vpUi.requireAuth(['ADMIN']);
+      if (!user) return;
+      window.vpUi.renderSidebar(user, 'manage-staff.html');
+      const depts = await window.vpApi.get('/admin/departments');
+      const deptSel = document.getElementById('departmentId');
+      depts.forEach((d) => deptSel.appendChild(window.vpUi.el('option', { value: d.id, textContent: d.name })));
+
+      async function load() {
+        const list = await window.vpApi.get('/admin/staff');
+        const tbody = document.getElementById('rows');
+        tbody.replaceChildren();
+        list.forEach((s) => {
+          tbody.appendChild(window.vpUi.el('tr', {}, [
+            window.vpUi.el('td', { textContent: s.fullName }),
+            window.vpUi.el('td', { textContent: s.email }),
+            window.vpUi.el('td', { textContent: s.departmentName }),
+            window.vpUi.el('td', { className: 'mono', textContent: s.employeeCode }),
+            window.vpUi.el('td', { textContent: s.jobTitle }),
+            window.vpUi.el('td', { textContent: s.active ? 'Active' : 'Inactive' }),
+            window.vpUi.el('td', {}, [s.active ? window.vpUi.el('button', {
+              className: 'btn btn-danger btn-sm', textContent: 'Deactivate',
+              onClick: async () => { await window.vpApi.del('/admin/staff/' + s.staffProfileId); load(); }
+            }) : null]),
+          ]));
+        });
+      }
+      document.getElementById('staffForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await window.vpApi.post('/admin/staff', {
+            fullName: document.getElementById('fullName').value.trim(),
+            email: document.getElementById('email').value.trim(),
+            password: document.getElementById('password').value,
+            employeeCode: document.getElementById('employeeCode').value.trim(),
+            departmentId: Number(deptSel.value),
+            jobTitle: document.getElementById('jobTitle').value.trim(),
+            canViewDepartmentFeedback: true,
+          });
+          e.target.reset();
+          window.vpUi.showBanner('banner', 'Staff account created.', 'success');
+          load();
+        } catch (err) { window.vpUi.showBanner('banner', err.message, 'error'); }
+      });
+      await load();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manage Users – VoicePoint</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header class="workspace-header"><h1>User Accounts</h1></header>
+      <main class="workspace-body">
+        <div id="banner"></div>
+        <div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Joined</th><th>Action</th></tr></thead><tbody id="rows"></tbody></table></div>
+      </main>
+    </div>
+  </div>
+  <script src="js/config.js"></script><script src="js/api.js"></script><script src="js/ui.js"></script>
+  <script>
+    (async () => {
+      const user = await window.vpUi.requireAuth(['ADMIN']);
+      if (!user) return;
+      window.vpUi.renderSidebar(user, 'manage-users.html');
+      async function load() {
+        const list = await window.vpApi.get('/admin/users');
+        const tbody = document.getElementById('rows');
+        tbody.replaceChildren();
+        list.forEach((u) => tbody.appendChild(window.vpUi.el('tr', {}, [
+          window.vpUi.el('td', { textContent: u.fullName }),
+          window.vpUi.el('td', { textContent: u.email }),
+          window.vpUi.el('td', { textContent: window.vpUi.humanEnum(u.role) }),
+          window.vpUi.el('td', { textContent: u.active ? 'Active' : 'Inactive' }),
+          window.vpUi.el('td', { textContent: window.vpUi.formatDate(u.createdAt) }),
+          window.vpUi.el('td', {}, [u.id !== user.id ? window.vpUi.el('button', {
+            className: 'btn btn-secondary btn-sm',
+            textContent: u.active ? 'Deactivate' : 'Activate',
+            onClick: async () => { await window.vpApi.put('/admin/users/' + u.id + '/status', { active: !u.active }); load(); }
+          }) : null]),
+        ])));
+      }
+      await load();
+    })();
+  </script>
+</body>
+</html>

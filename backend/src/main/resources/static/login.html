@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In – VoicePoint</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body class="auth-page">
+  <div class="auth-split">
+    <div class="auth-showcase">
+      <a href="index.html" class="brand brand-lg">VoicePoint<span class="brand-dot">.</span></a>
+      <h2>Your campus feedback, <span class="sky-grad-text">simplified.</span></h2>
+      <p class="auth-sub">One unified portal for Students, Teachers (Staff), and Administrators with real-time due dates, class reports, and instant reminders.</p>
+      <div class="showcase-pills">
+        <div class="showcase-item">
+          <span class="showcase-num">01</span>
+          <div><strong>Students</strong><span>View pending forms &amp; submit before due date</span></div>
+        </div>
+        <div class="showcase-item">
+          <span class="showcase-num">02</span>
+          <div><strong>Staff (Teachers)</strong><span>Class-wise reports &amp; one-click reminders</span></div>
+        </div>
+        <div class="showcase-item">
+          <span class="showcase-num">03</span>
+          <div><strong>Admin</strong><span>Full control of staff, students &amp; analytics</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="auth-form-pane">
+      <h1>Welcome back</h1>
+      <p class="muted-lead">Sign in with your email and password to open your dashboard.</p>
+      <div id="banner"></div>
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input id="email" type="email" autocomplete="email" placeholder="name@voicepoint.local" required />
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;">Sign In to Dashboard</button>
+      </form>
+
+      <p style="margin-top:22px;margin-bottom:0;font-size:0.86rem;text-align:center;color:var(--text-muted);">
+        New student? <a href="register.html" style="font-weight:700;">Create Student Account</a> · <a href="index.html">Home</a>
+      </p>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      window.vpUi.showBanner('banner', '', 'info');
+      try {
+        const user = await window.vpApi.post('/auth/login', {
+          email: document.getElementById('email').value.trim(),
+          password: document.getElementById('password').value,
+        });
+        window.location.href = (user.role === 'ADMIN' || user.role === 'STAFF')
+          ? 'admin-dashboard.html'
+          : 'user-dashboard.html';
+      } catch (err) {
+        window.vpUi.showBanner('banner', err.message, 'error');
+      }
+    });
+  </script>
+</body>
+</html>

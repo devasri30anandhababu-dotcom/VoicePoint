@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feedback Forms &amp; Class Reports – VoicePoint</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header class="workspace-header">
+        <h1>Feedback Forms &amp; Class Reports</h1>
+        <span class="field-hint">Set due date &amp; time, view class-wise submissions &amp; notify pending students</span>
+      </header>
+      <main class="workspace-body">
+        <div id="banner"></div>
+        <div class="card" style="margin-bottom:24px;">
+          <h3>Create Scheduled Feedback Form</h3>
+          <p style="margin-bottom:16px;">Students in the selected class/department can submit only before the due date &amp; time. Once passed, the form is automatically locked.</p>
+          <form id="campaignForm" class="form-grid">
+            <div class="form-group full"><label for="title">Feedback Form Title</label><input id="title" placeholder="e.g. Week 4 Class Feedback" required minlength="3" /></div>
+            <div class="form-group"><label for="departmentId">Department / Class</label><select id="departmentId" required></select></div>
+            <div class="form-group"><label for="categoryId">Category</label><select id="categoryId" required></select></div>
+            <div class="form-group"><label for="feedbackTypeId">Feedback Type</label><select id="feedbackTypeId" required></select></div>
+            <div class="form-group"><label for="dueAt">Due Date &amp; Time</label><input id="dueAt" type="datetime-local" required /></div>
+            <div class="form-group full"><label for="description">Instructions for Students</label><textarea id="description" placeholder="Tell students what feedback to provide..."></textarea></div>
+            <div class="form-group full"><button type="submit" class="btn btn-primary">Publish Feedback Form</button></div>
+          </form>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Class / Dept</th>
+                <th>Created By</th>
+                <th>Due Date &amp; Time</th>
+                <th>Status</th>
+                <th>Submitted</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Edit Due Date Modal -->
+  <div id="dueModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>Update Due Date &amp; Time</h3>
+      <p id="dueModalTitle"></p>
+      <form id="dueForm">
+        <div class="form-group">
+          <label for="newDueAt">New Due Date &amp; Time</label>
+          <input id="newDueAt" type="datetime-local" required />
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button type="button" class="btn btn-secondary" id="closeDueModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Due Date</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Class-wise Report & Notify Modal -->
+  <div id="reportModal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:780px;max-height:88vh;overflow-y:auto;">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:12px;">
+        <div>
+          <h3 id="reportTitle">Class Submission Report</h3>
+          <p id="reportMeta" style="margin-bottom:0;"></p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="closeReportModal">Close</button>
+      </div>
+      <div id="reportBanner"></div>
+      <div class="grid-3" style="margin-bottom:16px;gap:12px;">
+        <div class="stat-card" style="padding:14px;"><div class="stat-label">Total Students</div><div id="repTotal" class="stat-value" style="font-size:1.4rem;">0</div></div>
+        <div class="stat-card success" style="padding:14px;"><div class="stat-label">Submitted</div><div id="repSubmitted" class="stat-value" style="font-size:1.4rem;">0</div></div>
+        <div class="stat-card warning" style="padding:14px;"><div class="stat-label">Pending</div><div id="repPending" class="stat-value" style="font-size:1.4rem;">0</div></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:12px;">
+        <button type="button" class="btn btn-primary btn-sm" id="notifyAllBtn">Notify All Pending Students</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Student Name</th>
+              <th>Roll No</th>
+              <th>Email</th>
+              <th>Status</th>
+              <th>Submitted At</th>
+              <th>Notify</th>
+            </tr>
+          </thead>
+          <tbody id="reportRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    (async () => {
+      const user = await window.vpUi.requireAuth(['STAFF', 'ADMIN']);
+      if (!user) return;
+      window.vpUi.renderSidebar(user, 'manage-campaigns.html');
+
+      const [depts, cats, types] = await Promise.all([
+        window.vpApi.get('/catalog/departments'),
+        window.vpApi.get('/catalog/categories'),
+        window.vpApi.get('/catalog/feedback-types'),
+      ]);
+
+      const deptSel = document.getElementById('departmentId');
+      depts.forEach((d) => {
+        const opt = window.vpUi.el('option', { value: d.id, textContent: d.name });
+        if (user.departmentId && Number(user.departmentId) === Number(d.id)) opt.selected = true;
+        deptSel.appendChild(opt);
+      });
+      const catSel = document.getElementById('categoryId');
+      cats.forEach((c) => catSel.appendChild(window.vpUi.el('option', { value: c.id, textContent: c.name })));
+      const typeSel = document.getElementById('feedbackTypeId');
+      types.forEach((t) => typeSel.appendChild(window.vpUi.el('option', { value: t.id, textContent: t.name })));
+
+      const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      tomorrow.setMinutes(tomorrow.getMinutes() - tomorrow.getTimezoneOffset());
+      document.getElementById('dueAt').value = tomorrow.toISOString().slice(0, 16);
+
+      let editingCampaignId = null;
+      let reportCampaignId = null;
+      const dueModal = document.getElementById('dueModal');
+      const reportModal = document.getElementById('reportModal');
+      document.getElementById('closeDueModal').addEventListener('click', () => dueModal.classList.remove('open'));
+      document.getElementById('closeReportModal').addEventListener('click', () => reportModal.classList.remove('open'));
+
+      document.getElementById('dueForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!editingCampaignId) return;
+        try {
+          const iso = new Date(document.getElementById('newDueAt').value).toISOString();
+          await window.vpApi.put('/staff/campaigns/' + editingCampaignId + '/due-date', { dueAt: iso });
+          dueModal.classList.remove('open');
+          window.vpUi.showBanner('banner', 'Due date updated.', 'success');
+          load();
+        } catch (err) {
+          window.vpUi.showBanner('banner', err.message, 'error');
+        }
+      });
+
+      async function openReport(campaignId) {
+        reportCampaignId = campaignId;
+        window.vpUi.showBanner('reportBanner', '', 'info');
+        try {
+          const rep = await window.vpApi.get('/staff/campaigns/' + campaignId + '/report');
+          document.getElementById('reportTitle').textContent = rep.title;
+          document.getElementById('reportMeta').textContent =
+            'Class: ' + rep.departmentName + ' · Due: ' + window.vpUi.formatDateTime(rep.dueAt) +
+            (rep.expired ? ' (Closed)' : ' (Open)');
+          document.getElementById('repTotal').textContent = String(rep.totalStudents);
+          document.getElementById('repSubmitted').textContent = String(rep.submittedCount);
+          document.getElementById('repPending').textContent = String(rep.pendingCount);
+          document.getElementById('notifyAllBtn').disabled = rep.pendingCount === 0;
+
+          const tbody = document.getElementById('reportRows');
+          tbody.replaceChildren();
+          if (!rep.students.length) {
+            tbody.appendChild(window.vpUi.el('tr', {}, [
+              window.vpUi.el('td', { colspan: '6', textContent: 'No active students registered in this class/department yet.' })
+            ]));
+          } else {
+            rep.students.forEach((s) => {
+              const isSubmitted = s.status === 'SUBMITTED';
+              const actionCell = isSubmitted
+                ? window.vpUi.el('span', { className: 'field-hint', textContent: 'Done' })
+                : window.vpUi.el('button', {
+                    className: 'btn btn-secondary btn-sm',
+                    textContent: 'Notify',
+                    onClick: async () => {
+                      try {
+                        const res = await window.vpApi.post('/staff/campaigns/' + campaignId + '/notify-pending?studentId=' + s.studentId);
+                        window.vpUi.showBanner('reportBanner', res.message, 'success');
+                      } catch (err) {
+                        window.vpUi.showBanner('reportBanner', err.message, 'error');
+                      }
+                    }
+                  });
+
+              tbody.appendChild(window.vpUi.el('tr', {}, [
+                window.vpUi.el('td', { style: 'font-weight:600;', textContent: s.fullName }),
+                window.vpUi.el('td', { className: 'mono', textContent: s.rollNumber || '—' }),
+                window.vpUi.el('td', { textContent: s.email }),
+                window.vpUi.el('td', {}, [
+                  window.vpUi.el('span', {
+                    className: 'badge ' + (isSubmitted ? 'badge-SUBMITTED' : 'badge-PENDING'),
+                    textContent: isSubmitted ? 'Submitted' : 'Pending'
+                  })
+                ]),
+                window.vpUi.el('td', { textContent: isSubmitted ? window.vpUi.formatDateTime(s.submittedAt) : '—' }),
+                window.vpUi.el('td', {}, [actionCell]),
+              ]));
+            });
+          }
+          reportModal.classList.add('open');
+        } catch (err) {
+          window.vpUi.showBanner('banner', err.message, 'error');
+        }
+      }
+
+      document.getElementById('notifyAllBtn').addEventListener('click', async () => {
+        if (!reportCampaignId) return;
+        try {
+          const res = await window.vpApi.post('/staff/campaigns/' + reportCampaignId + '/notify-pending');
+          window.vpUi.showBanner('reportBanner', res.message, 'success');
+        } catch (err) {
+          window.vpUi.showBanner('reportBanner', err.message, 'error');
+        }
+      });
+
+      async function load() {
+        const list = await window.vpApi.get('/staff/campaigns');
+        const tbody = document.getElementById('rows');
+        tbody.replaceChildren();
+        if (!list.length) {
+          tbody.appendChild(window.vpUi.el('tr', {}, [
+            window.vpUi.el('td', { colspan: '7', textContent: 'No feedback forms created yet.' })
+          ]));
+          return;
+        }
+        list.forEach((c) => {
+          tbody.appendChild(window.vpUi.el('tr', {}, [
+            window.vpUi.el('td', { style: 'font-weight:600;', textContent: c.title }),
+            window.vpUi.el('td', { textContent: c.departmentName }),
+            window.vpUi.el('td', { textContent: c.createdByName }),
+            window.vpUi.el('td', { textContent: window.vpUi.formatDateTime(c.dueAt) }),
+            window.vpUi.el('td', {}, [
+              window.vpUi.el('span', {
+                className: 'badge ' + (c.expired ? 'badge-EXPIRED' : 'badge-OPEN'),
+                textContent: c.expired ? 'Closed (Expired)' : 'Open'
+              })
+            ]),
+            window.vpUi.el('td', { textContent: String(c.submissionCount) }),
+            window.vpUi.el('td', { style: 'display:flex;gap:6px;flex-wrap:wrap;' }, [
+              window.vpUi.el('button', {
+                className: 'btn btn-primary btn-sm',
+                textContent: 'Class Report',
+                onClick: () => openReport(c.id)
+              }),
+              window.vpUi.el('button', {
+                className: 'btn btn-secondary btn-sm',
+                textContent: 'Edit Due Date',
+                onClick: () => {
+                  editingCampaignId = c.id;
+                  document.getElementById('dueModalTitle').textContent = c.title;
+                  const dt = new Date(c.dueAt);
+                  dt.setMinutes(dt.getMinutes() - dt.getTimezoneOffset());
+                  document.getElementById('newDueAt').value = dt.toISOString().slice(0, 16);
+                  dueModal.classList.add('open');
+                }
+              }),
+            ]),
+          ]));
+        });
+      }
+
+      document.getElementById('campaignForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          const dueIso = new Date(document.getElementById('dueAt').value).toISOString();
+          await window.vpApi.post('/staff/campaigns', {
+            title: document.getElementById('title').value.trim(),
+            description: document.getElementById('description').value.trim() || null,
+            departmentId: Number(deptSel.value),
+            categoryId: Number(catSel.value),
+            feedbackTypeId: Number(typeSel.value),
+            dueAt: dueIso,
+          });
+          e.target.reset();
+          document.getElementById('dueAt').value = tomorrow.toISOString().slice(0, 16);
+          window.vpUi.showBanner('banner', 'Feedback form published with due date & time!', 'success');
+          load();
+        } catch (err) {
+          window.vpUi.showBanner('banner', err.message, 'error');
+        }
+      });
+
+      await load();
+    })();
+  </script>
+</body>
+</html>

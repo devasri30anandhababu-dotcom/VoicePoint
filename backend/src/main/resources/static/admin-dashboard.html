@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Management Dashboard – VoicePoint</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header class="workspace-header">
+        <h1 id="heading">Management Dashboard</h1>
+        <a href="manage-feedback.html" class="btn btn-primary btn-sm">Review Queue</a>
+      </header>
+      <main class="workspace-body">
+        <div id="banner"></div>
+        <div class="grid-4" style="margin-bottom:24px;">
+          <div class="stat-card"><div class="stat-label">Total Feedback</div><div id="sTotal" class="stat-value">0</div></div>
+          <div class="stat-card"><div class="stat-label">New Submissions</div><div id="sNew" class="stat-value">0</div></div>
+          <div class="stat-card"><div class="stat-label">In Progress</div><div id="sProg" class="stat-value">0</div></div>
+          <div class="stat-card"><div class="stat-label">Resolved</div><div id="sRes" class="stat-value">0</div></div>
+        </div>
+        <div id="adminExtras" style="display:none;">
+          <div class="grid-4" style="margin-bottom:24px;">
+            <div class="stat-card"><div class="stat-label">Under Review</div><div id="sRev" class="stat-value">0</div></div>
+            <div class="stat-card"><div class="stat-label">Urgent Feedback</div><div id="sUrg" class="stat-value">0</div></div>
+            <div class="stat-card"><div class="stat-label">Avg Resolution (hrs)</div><div id="sAvg" class="stat-value">0</div></div>
+            <div class="stat-card"><div class="stat-label">Confidential Reports</div><div id="sConf" class="stat-value">0</div></div>
+          </div>
+          <div class="grid-2" style="margin-bottom:24px;">
+            <div class="chart-box"><h3>Feedback by Category</h3><div id="chartCategory"></div></div>
+            <div class="chart-box"><h3>Feedback by Status</h3><div id="chartStatus"></div></div>
+          </div>
+          <div class="grid-2">
+            <div class="chart-box"><h3>Monthly Submissions</h3><div id="chartMonth"></div></div>
+            <div class="chart-box"><h3>Staff Performance Summary</h3><div id="staffPerf"></div></div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/charts.js"></script>
+  <script>
+    (async () => {
+      const user = await window.vpUi.requireAuth(['STAFF', 'ADMIN']);
+      if (!user) return;
+      window.vpUi.renderSidebar(user, 'admin-dashboard.html');
+      document.getElementById('heading').textContent = user.role === 'ADMIN' ? 'Admin Management Dashboard' : 'Staff Workspace';
+      try {
+        if (user.role === 'ADMIN') {
+          const st = await window.vpApi.get('/admin/dashboard/stats');
+          document.getElementById('adminExtras').style.display = 'block';
+          document.getElementById('sTotal').textContent = st.totalFeedback;
+          document.getElementById('sNew').textContent = st.newSubmissions;
+          document.getElementById('sProg').textContent = st.inProgress;
+          document.getElementById('sRes').textContent = st.resolved;
+          document.getElementById('sRev').textContent = st.underReview;
+          document.getElementById('sUrg').textContent = st.urgentFeedback;
+          document.getElementById('sAvg').textContent = st.averageResolutionHours;
+          document.getElementById('sConf').textContent = st.confidentialCount;
+          window.vpCharts.renderBarChart('chartCategory', st.byCategory, false);
+          window.vpCharts.renderBarChart('chartStatus', st.byStatus, true);
+          window.vpCharts.renderBarChart('chartMonth', st.byMonth, false);
+          const perf = document.getElementById('staffPerf');
+          if (!st.staffPerformance.length) {
+            perf.appendChild(window.vpUi.el('p', { className: 'field-hint', textContent: 'No staff assignments yet.' }));
+          } else {
+            st.staffPerformance.forEach((p) => {
+              perf.appendChild(window.vpUi.el('div', { className: 'field-hint', style: 'padding:6px 0;border-bottom:1px solid var(--border);',
+                textContent: p.staffName + ' — Assigned: ' + p.assignedCount + ' · Resolved: ' + p.resolvedCount
+              }));
+            });
+          }
+        } else {
+          const list = await window.vpApi.get('/staff/feedback?page=0&size=100');
+          const items = list.content || [];
+          document.getElementById('sTotal').textContent = items.length;
+          document.getElementById('sNew').textContent = items.filter((i) => i.status === 'SUBMITTED').length;
+          document.getElementById('sProg').textContent = items.filter((i) => i.status === 'IN_PROGRESS').length;
+          document.getElementById('sRes').textContent = items.filter((i) => i.status === 'RESOLVED').length;
+        }
+      } catch (err) { window.vpUi.showBanner('banner', err.message, 'error'); }
+    })();
+  </script>
+</body>
+</html>

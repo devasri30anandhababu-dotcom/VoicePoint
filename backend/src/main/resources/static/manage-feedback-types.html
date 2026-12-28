@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manage Feedback Types – VoicePoint</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header class="workspace-header"><h1>Feedback Types</h1></header>
+      <main class="workspace-body">
+        <div id="banner"></div>
+        <div class="card" style="margin-bottom:24px;">
+          <h3>Add Feedback Type</h3>
+          <form id="typeForm" class="form-grid">
+            <div class="form-group"><label for="name">Name</label><input id="name" required /></div>
+            <div class="form-group"><label for="description">Description</label><input id="description" /></div>
+            <div class="form-group full" style="flex-direction:row;align-items:center;gap:8px;">
+              <input id="defaultConfidential" type="checkbox" style="width:auto;" />
+              <label for="defaultConfidential" style="margin:0;">Default to Confidential (Admin Only)</label>
+            </div>
+            <div class="form-group full"><button type="submit" class="btn btn-primary">Add Type</button></div>
+          </form>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Name</th><th>Description</th><th>Confidential Default</th><th>Status</th><th>Action</th></tr></thead><tbody id="rows"></tbody></table></div>
+      </main>
+    </div>
+  </div>
+  <script src="js/config.js"></script><script src="js/api.js"></script><script src="js/ui.js"></script>
+  <script>
+    (async () => {
+      const user = await window.vpUi.requireAuth(['ADMIN']);
+      if (!user) return;
+      window.vpUi.renderSidebar(user, 'manage-feedback-types.html');
+      async function load() {
+        const list = await window.vpApi.get('/admin/feedback-types');
+        const tbody = document.getElementById('rows');
+        tbody.replaceChildren();
+        list.forEach((t) => tbody.appendChild(window.vpUi.el('tr', {}, [
+          window.vpUi.el('td', { textContent: t.name }),
+          window.vpUi.el('td', { textContent: t.description || '—' }),
+          window.vpUi.el('td', { textContent: t.defaultConfidential ? 'Yes' : 'No' }),
+          window.vpUi.el('td', { textContent: t.active ? 'Active' : 'Inactive' }),
+          window.vpUi.el('td', {}, [t.active ? window.vpUi.el('button', { className: 'btn btn-danger btn-sm', textContent: 'Deactivate', onClick: async () => { await window.vpApi.del('/admin/feedback-types/' + t.id); load(); } }) : null]),
+        ])));
+      }
+      document.getElementById('typeForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await window.vpApi.post('/admin/feedback-types', {
+            name: name.value.trim(),
+            description: description.value.trim(),
+            defaultConfidential: defaultConfidential.checked,
+          });
+          e.target.reset();
+          load();
+        } catch (err) { window.vpUi.showBanner('banner', err.message, 'error'); }
+      });
+      await load();
+    })();
+  </script>
+</body>
+</html>
