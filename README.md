@@ -10,7 +10,7 @@ VoicePoint is an organization-wide feedback management platform built with **HTM
 
 ```text
 VoicePoint/
-├── frontend/                  # HTML5, CSS3, Vanilla JS (16 pages, zero frameworks)
+├── frontend/                  # HTML5, CSS3, Vanilla JS (18 pages, Light Sky Blue & Black theme)
 │   ├── index.html
 │   ├── login.html
 │   ├── register.html
@@ -21,6 +21,8 @@ VoicePoint/
 │   ├── notifications.html
 │   ├── profile.html
 │   ├── admin-dashboard.html
+│   ├── manage-campaigns.html
+│   ├── manage-students.html
 │   ├── manage-feedback.html
 │   ├── manage-staff.html
 │   ├── manage-departments.html
@@ -160,6 +162,15 @@ VoicePoint supports three submission modes:
 - `GET/POST/PUT/DELETE /api/admin/categories`
 - `GET/POST/PUT/DELETE /api/admin/feedback-types`
 - `GET/PUT /api/admin/users`
+
+### Scheduled Feedback Campaigns & Class Reports
+- `GET /api/campaigns/my` — Student view of Pending (Open), Submitted, and Closed (Expired) forms
+- `POST /api/campaigns/{id}/submit` — Submit feedback before the form's `dueAt` deadline (locked after expiry)
+- `GET /api/staff/students` / `POST /api/staff/students` — Staff/Admin student management
+- `GET /api/staff/campaigns` / `POST /api/staff/campaigns` — Create scheduled feedback forms with due date & time
+- `PUT /api/staff/campaigns/{id}/due-date` — Update a feedback form's due date & time
+- `GET /api/staff/campaigns/{id}/report` — Class-wise Total, Submitted, and Pending student report
+- `POST /api/staff/campaigns/{id}/notify-pending` — Send reminder notifications to pending students (all or single `?studentId=`)
 
 ### Notifications
 - `GET /api/notifications`
