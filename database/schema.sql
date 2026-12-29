@@ -6,7 +6,7 @@
 CREATE DATABASE IF NOT EXISTS voicepoint_db
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci; 
-
+ 
 USE voicepoint_db; 
 
 -- 1. departments
