@@ -2,7 +2,7 @@
 -- VoicePoint – Smart Feedback & Management Portal
 -- MySQL 8 Normalized Database Schema: voicepoint_db
 -- =====================================================================
-
+ 
 CREATE DATABASE IF NOT EXISTS voicepoint_db
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci; 
